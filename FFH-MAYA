@@ -1,0 +1,151 @@
+ffh-maya-chatbot/
+│
+├── app.py
+├── knowledge_base.txt
+├── requirements.txt
+├── render.yaml
+├── .env
+└── README.md
+flask
+requests
+python-dotenv
+openai
+gunicorn
+OPENAI_API_KEY=your_openai_api_key
+
+VERIFY_TOKEN=ffhmaya123
+
+WHATSAPP_TOKEN=your_whatsapp_cloud_api_token
+
+PHONE_NUMBER_ID=your_phone_number_id
+FFH Maya is a youth-led mental health organization dedicated to promoting mental wellness, awareness, advocacy, and support.
+
+Founder:
+Tanatsa Vuyani Hwengwere
+
+Services:
+- Mental health awareness campaigns
+- Peer support initiatives
+- Community outreach
+- Youth empowerment programs
+- Educational workshops
+
+Donations:
+EcoCash: 0780659910
+
+Join Us:
+https://whatsapp.com/channel/0029VaL8gs26mYPMmQpW1j3n
+
+Mission:
+To create a society where mental health is prioritized and everyone has access to support.
+
+Vision:
+A mentally healthy and empowered generation.
+from flask import Flask, request
+from dotenv import load_dotenv
+import requests
+import os
+from openai import OpenAI
+
+load_dotenv()
+
+app = Flask(__name__)
+
+client = OpenAI(
+    api_key=os.getenv("OPENAI_API_KEY")
+)
+
+VERIFY_TOKEN = os.getenv("VERIFY_TOKEN")
+WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN")
+PHONE_NUMBER_ID = os.getenv("PHONE_NUMBER_ID")
+
+with open("knowledge_base.txt", "r", encoding="utf-8") as file:
+    KNOWLEDGE = file.read()
+
+@app.route("/", methods=["GET"])
+def home():
+    return "FFH Maya Chatbot Running"
+
+@app.route("/webhook", methods=["GET"])
+def verify():
+    mode = request.args.get("hub.mode")
+    token = request.args.get("hub.verify_token")
+    challenge = request.args.get("hub.challenge")
+
+    if mode and token:
+        if mode == "subscribe" and token == VERIFY_TOKEN:
+            return challenge
+
+    return "Verification failed", 403
+
+@app.route("/webhook", methods=["POST"])
+def webhook():
+
+    data = request.get_json()
+
+    try:
+        message = data["entry"][0]["changes"][0]["value"]["messages"][0]
+        sender = message["from"]
+        user_text = message["text"]["body"]
+
+        ai_response = get_ai_response(user_text)
+
+        send_whatsapp_message(sender, ai_response)
+
+    except Exception as e:
+        print(e)
+
+    return "ok", 200
+
+def get_ai_response(user_text):
+
+    prompt = f"""
+    You are FFH Maya's official AI assistant.
+
+    Use the information below to answer questions.
+
+    Knowledge Base:
+    {KNOWLEDGE}
+
+    User Question:
+    {user_text}
+    """
+
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[
+            {
+                "role":"user",
+                "content":prompt
+            }
+        ]
+    )
+
+    return response.choices[0].message.content
+
+def send_whatsapp_message(to, message):
+
+    url = f"https://graph.facebook.com/v23.0/{PHONE_NUMBER_ID}/messages"
+
+    headers = {
+        "Authorization": f"Bearer {WHATSAPP_TOKEN}",
+        "Content-Type": "application/json"
+    }
+
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": to,
+        "type": "text",
+        "text": {
+            "body": message
+        }
+    }
+
+    requests.post(
+        url,
+        headers=headers,
+        json=payload
+    )
+
+if __name__ == "__main__":
+    app.run(debug=True)
