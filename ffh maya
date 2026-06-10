@@ -1,0 +1,8 @@
+ffh-maya-chatbot/
+│
+├── app.py
+├── knowledge_base.txt
+├── requirements.txt
+├── render.yaml
+├── .env
+└── README.md
